@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Book, BookList, CacheStats, Catalog, Span, Verse } from './api';
 import { strings, UI_LANGS, type UiLang } from './i18n';
+import {
+  createAppProvider,
+  createStubProvider,
+  dictTargets,
+  registerProvider,
+  scriptureLanguages,
+  SCRIPTURE_LANG_LABELS,
+  SCRIPTURE_LANGUAGE_ORDER,
+  DictionaryController,
+  type DictIpcConfig,
+  type DictPair,
+  type DictState,
+} from './dictionary';
+import { collectDomParts, hitRect, wordAtPoint } from './word';
 import './App.css';
 
 type PlaySpan = { verse: number; charStart: number; charEnd: number; tMs: number; durMs: number };
@@ -27,6 +42,8 @@ type Prefs = {
   region?: string;
   uiLang?: UiLang;
   fontSize?: number;
+  /** the target language of the dictionary lookup */
+  dictLang?: string;
 };
 
 const PREFS_KEY = 'biblereader.prefs.v1';
@@ -45,6 +62,67 @@ const VERSE_LABEL: Record<UiLang, (n: number) => string> = {
   es: (n) => `Versículo ${n}`,
   fr: (n) => `Verset ${n}`,
 };
+
+function pairLabel(pair: DictPair): string {
+  const from = SCRIPTURE_LANG_LABELS[pair.from] ?? pair.from;
+  const to = SCRIPTURE_LANG_LABELS[pair.to] ?? pair.to;
+  return `${from} → ${to}`;
+}
+
+/** The body of the dictionary tooltip: never blank, one case per state. */
+function DictTipBody({ state, t }: { state: DictState; t: ReturnType<typeof strings> }) {
+  switch (state.kind) {
+    case 'loading':
+      return (
+        <>
+          <b className="w">{state.word}</b>
+          <span className="s">{t.dictLoading}</span>
+        </>
+      );
+    case 'entry':
+      return (
+        <>
+          <b className="w">{state.entry.word}</b>
+          <span className="g">{state.entry.gloss}</span>
+          {state.entry.extra?.map((x, i) => (
+            <span className="x" key={i}>{x}</span>
+          ))}
+          <span className="m">{pairLabel(state.entry.pair)}</span>
+          <span className="m">{state.entry.source}</span>
+          <span className="m o">
+            {state.entry.origin === 'offline' ? t.dictOfflineHit : t.dictOnlineHit}
+          </span>
+        </>
+      );
+    case 'notfound':
+      return (
+        <>
+          <b className="w">{state.word}</b>
+          <span className="s">{state.reason === 'no-data' ? t.dictNoData : t.dictNotFound}</span>
+          <span className="m">{pairLabel(state.pair)}</span>
+        </>
+      );
+    case 'unavailable':
+      return (
+        <>
+          <b className="w">{state.word}</b>
+          <span className="s">{t.dictNoBundle}</span>
+          <span className="m">{pairLabel(state.pair)}</span>
+          {state.message && <span className="m">{state.message}</span>}
+        </>
+      );
+    case 'error':
+      return (
+        <>
+          <b className="w">{state.word}</b>
+          <span className="s">{t.dictError}</span>
+          <span className="m">{state.message}</span>
+        </>
+      );
+    default:
+      return null;
+  }
+}
 
 function loadPrefs(): Prefs | null {
   try {
@@ -147,6 +225,9 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [bookQuery, setBookQuery] = useState('');
   const [progress, setProgress] = useState(0);
+  const [dictLang, setDictLang] = useState('en');
+  const [dictConfig, setDictConfig] = useState<DictIpcConfig | null>(null);
+  const [dictTip, setDictTip] = useState<{ x: number; y: number; flip: boolean; state: DictState } | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -157,11 +238,40 @@ export default function App() {
   const handleEndedRef = useRef<(() => void) | null>(null);
   const playbackRef = useRef<Playback | null>(null);
   const activeVerseRef = useRef<number | null>(null);
+  const dictCtrl = useMemo(() => new DictionaryController(), []);
+  const dictKeyRef = useRef('');
+  const tipShownRef = useRef(false);
+  const draggingRef = useRef(false);
 
   const t = useMemo(() => strings(uiLang), [uiLang]);
   const scriptureDir = catalog?.translations[translation]?.dir ?? 'ltr';
   const scriptureLang = catalog?.translations[translation]?.lang ?? 'und';
   const verseLabel = useMemo(() => VERSE_LABEL[uiLang], [uiLang]);
+
+  // The dictionary targets are the catalogue's scripture languages; the
+  // availability flag is honest: a pair with no provider is not available.
+  const dictLangs = useMemo(() => {
+    const langs = scriptureLanguages(catalog);
+    return langs.length ? langs : SCRIPTURE_LANGUAGE_ORDER;
+  }, [catalog]);
+  const dictTargetList = useMemo(() => {
+    // The main process tells us which pairs it can serve; the registry is the
+    // fallback when the backend does not answer.
+    const served = new Set((dictConfig?.pairs ?? []).map((p) => `${p.from}|${p.to}`));
+    const list = dictTargets(dictLangs, scriptureLang).map((tg) => ({
+      ...tg,
+      available: dictConfig ? served.has(`${tg.pair.from}|${tg.pair.to}`) : tg.available,
+    }));
+    if (!list.some((x) => x.lang === dictLang)) {
+      list.push({
+        lang: dictLang,
+        label: SCRIPTURE_LANG_LABELS[dictLang] ?? dictLang,
+        pair: { from: scriptureLang, to: dictLang },
+        available: false,
+      });
+    }
+    return list;
+  }, [dictLangs, scriptureLang, dictLang, dictConfig]);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -195,6 +305,9 @@ export default function App() {
       .then((c) => {
         setCatalog(c);
         const saved = loadPrefs();
+        // The dictionary target language is restored even when the saved
+        // translation is gone: an old prefs blob simply has no dictLang.
+        if (saved?.dictLang) setDictLang(saved.dictLang);
         if (saved && c.translations[saved.translation]) {
           setTranslation(saved.translation);
           setVoice(saved.voice);
@@ -218,8 +331,47 @@ export default function App() {
 
   useEffect(() => {
     if (!hydrated) return;
-    savePrefs({ translation, voice, book, chapter, region, uiLang, fontSize });
-  }, [hydrated, translation, voice, book, chapter, region, uiLang, fontSize]);
+    savePrefs({ translation, voice, book, chapter, region, uiLang, fontSize, dictLang });
+  }, [hydrated, translation, voice, book, chapter, region, uiLang, fontSize, dictLang]);
+
+  // ---------- dictionary provider ----------
+  // The provider is registered once: the main process owns the online lookup
+  // and the bundled offline fallback, the renderer only asks it.
+  useEffect(() => {
+    let cancelled = false;
+    const api = window.api as Window['api'] & { dictConfig?: () => Promise<DictIpcConfig> };
+    const fallback = () => registerProvider(createStubProvider(SCRIPTURE_LANGUAGE_ORDER));
+    if (typeof api?.dictConfig !== 'function') {
+      fallback();
+      return;
+    }
+    api
+      .dictConfig()
+      .then((cfg) => {
+        if (cancelled) return;
+        setDictConfig(cfg);
+        registerProvider(createAppProvider(cfg));
+      })
+      .catch(() => {
+        if (!cancelled) fallback();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // The tooltip follows the controller, but a stale answer is never painted:
+  // the controller drops an answer whose word has changed in the meantime.
+  useEffect(() => {
+    return dictCtrl.subscribe((state) => {
+      tipShownRef.current = state.kind !== 'idle';
+      setDictTip((prev) => {
+        if (!prev) return prev;
+        if (state.kind === 'idle') return null;
+        return { ...prev, state };
+      });
+    });
+  }, [dictCtrl]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -601,6 +753,7 @@ export default function App() {
 
   // ---------- selection ----------
   const onMouseUp = useCallback(() => {
+    draggingRef.current = false;
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
       setSelBar(null);
@@ -632,6 +785,52 @@ export default function App() {
     const rect = range.getBoundingClientRect();
     setSelBar({ x: rect.left + rect.width / 2, y: rect.top, start: startGlobal, end: endGlobal });
   }, [verses, chapterIndex]);
+
+  // ---------- dictionary hover ----------
+  const hideDictTip = useCallback(() => {
+    dictKeyRef.current = '';
+    if (!tipShownRef.current) return;
+    tipShownRef.current = false;
+    dictCtrl.cancel();
+    setDictTip(null);
+  }, [dictCtrl]);
+
+  const onVerseMouseMove = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      // Never look a word up while the user is dragging a selection.
+      if (draggingRef.current) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+
+      const dom = collectDomParts(e.currentTarget);
+      const hit = wordAtPoint(dom, e.clientX, e.clientY);
+      if (!hit) {
+        hideDictTip();
+        return;
+      }
+      const pair: DictPair = { from: scriptureLang, to: dictLang };
+      const key = `${pair.from}|${pair.to}|${hit.word}`;
+      if (key === dictKeyRef.current) return; // same word: no new lookup
+      dictKeyRef.current = key;
+
+      const rect = hitRect(dom, hit);
+      const x = rect ? rect.left : e.clientX;
+      // Below the word, unless there is no room left in the window.
+      const below = rect ? rect.bottom + 8 : e.clientY + 20;
+      const above = rect ? rect.top - 8 : e.clientY - 20;
+      const flip = below + 140 > window.innerHeight && !!rect;
+      const y = flip ? above : below;
+      tipShownRef.current = true;
+      setDictTip({ x, y, flip, state: { kind: 'loading', word: hit.word, pair } });
+      void dictCtrl.request(hit.word, pair);
+    },
+    [hideDictTip, dictCtrl, scriptureLang, dictLang]
+  );
+
+  // A new chapter or translation invalidates whatever is on screen.
+  useEffect(() => {
+    hideDictTip();
+  }, [translation, book, chapter, hideDictTip]);
 
   const segmentsFor = useCallback(
     (v: Verse) => {
@@ -751,7 +950,12 @@ export default function App() {
                     speakVerse(v.verse);
                   }
                 }}
-                title={t.verseTip}
+                onMouseMove={onVerseMouseMove}
+                onMouseDown={() => {
+                  draggingRef.current = true;
+                  hideDictTip();
+                }}
+                onMouseLeave={hideDictTip}
               >
                 <span className="vnum" aria-hidden="true">{v.verse}</span>
                 <p className="vtext">
@@ -794,6 +998,18 @@ export default function App() {
           >
             ×
           </button>
+        </div>
+      )}
+
+      {dictTip && dictTip.state.kind !== 'idle' && (
+        <div
+          className={`dicttip${dictTip.flip ? ' above' : ''}`}
+          role="status"
+          aria-live="polite"
+          data-testid="dicttip"
+          style={{ left: dictTip.x, top: dictTip.y }}
+        >
+          <DictTipBody state={dictTip.state} t={t} />
         </div>
       )}
 
@@ -915,6 +1131,23 @@ export default function App() {
                 <option key={v.id} value={v.id}>{v.label}</option>
               ))}
             </select>
+          </div>
+
+          <div className="field">
+            <span className="section-label">{t.dictLang}</span>
+            <select
+              data-testid="dictlang"
+              value={dictLang}
+              aria-label={t.dictLang}
+              onChange={(e) => setDictLang(e.target.value)}
+            >
+              {dictTargetList.map((tg) => (
+                <option key={tg.lang} value={tg.lang}>
+                  {tg.label}{tg.available ? '' : ` · ${t.dictUnavailable}`}
+                </option>
+              ))}
+            </select>
+            <p className="license-note">{t.dictPrivacy}</p>
           </div>
 
           <div className="field">

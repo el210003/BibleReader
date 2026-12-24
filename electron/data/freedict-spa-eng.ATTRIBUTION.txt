@@ -1,0 +1,5 @@
+FreeDict spa-eng 0.3.1, from the FreeDict project. Copyright (C) the FreeDict authors and the original dictionary authors; see the AUTHORS file of the dictionary. The bundled subset is derived from spa-eng and keeps the dictionary licence (GPL-2.0), which is reproduced verbatim next to the data file.
+
+Source: FreeDict spa-eng 0.3.1
+Upstream: https://download.freedict.org/dictionaries/spa-eng/0.3.1/
+Licence: GPL-2.0-or-later (per-dictionary COPYING file)

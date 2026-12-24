@@ -1,0 +1,5 @@
+WordNet 3.0, Copyright 2006 by Princeton University. All rights reserved. WordNet is being provided by Princeton University under the licence reproduced verbatim in this file. The bundled subset consists of definitions extracted from the WordNet 3.0 database files.
+
+Source: WordNet 3.0 (Princeton University)
+Upstream: https://wordnetcode.princeton.edu/3.0/
+Licence: Princeton University WordNet licence

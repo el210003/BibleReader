@@ -51,6 +51,18 @@ type Strings = {
   oldTestament: string;
   newTestament: string;
   deuterocanonical: string;
+  dictLang: string;
+  dictUnavailable: string;
+  dictLoading: string;
+  dictNotFound: string;
+  dictNoData: string;
+  dictNoBundle: string;
+  dictOnlineHit: string;
+  dictOfflineHit: string;
+  dictError: string;
+  dictPrivacy: string;
+  dictSource: string;
+  dictPair: string;
 };
 
 const STRINGS: Record<UiLang, Strings> = {
@@ -95,6 +107,18 @@ const STRINGS: Record<UiLang, Strings> = {
     oldTestament: '舊約',
     newTestament: '新約',
     deuterocanonical: '次經 / 附篇',
+    dictLang: '字典語言',
+    dictUnavailable: '尚未提供',
+    dictLoading: '查詢中…',
+    dictNotFound: '查無此詞',
+    dictNoData: '尚未安裝此語言對的詞典',
+    dictNoBundle: '此語言對沒有離線詞典',
+    dictOnlineHit: '來自線上詞典',
+    dictOfflineHit: '來自離線詞典',
+    dictError: '查詢失敗',
+    dictPrivacy: '查詢時會把游標下的單詞送到線上詞典。',
+    dictSource: '來源',
+    dictPair: '語言對',
   },
   en: {
     translation: 'Translation',
@@ -137,6 +161,18 @@ const STRINGS: Record<UiLang, Strings> = {
     oldTestament: 'Old Testament',
     newTestament: 'New Testament',
     deuterocanonical: 'Deuterocanonical',
+    dictLang: 'Dictionary language',
+    dictUnavailable: 'not available',
+    dictLoading: 'Looking up…',
+    dictNotFound: 'No entry for this word',
+    dictNoData: 'No dictionary is installed for this pair yet',
+    dictNoBundle: 'No offline glossary for this language pair',
+    dictOnlineHit: 'from the online dictionary',
+    dictOfflineHit: 'from the offline glossary',
+    dictError: 'Lookup failed',
+    dictPrivacy: 'Looking up sends the word under the pointer to the online dictionary.',
+    dictSource: 'Source',
+    dictPair: 'Pair',
   },
   es: {
     translation: 'Traducción',
@@ -179,6 +215,18 @@ const STRINGS: Record<UiLang, Strings> = {
     oldTestament: 'Antiguo Testamento',
     newTestament: 'Nuevo Testamento',
     deuterocanonical: 'Deuterocanónicos',
+    dictLang: 'Idioma del diccionario',
+    dictUnavailable: 'no disponible',
+    dictLoading: 'Buscando…',
+    dictNotFound: 'Sin entrada para esta palabra',
+    dictNoData: 'Aún no hay un diccionario para este par de idiomas',
+    dictNoBundle: 'No hay glosario sin conexión para este par de idiomas',
+    dictOnlineHit: 'del diccionario en línea',
+    dictOfflineHit: 'del glosario sin conexión',
+    dictError: 'Error de búsqueda',
+    dictPrivacy: 'Buscar envía la palabra señalada al diccionario en línea.',
+    dictSource: 'Fuente',
+    dictPair: 'Par',
   },
   fr: {
     translation: 'Traduction',
@@ -221,6 +269,18 @@ const STRINGS: Record<UiLang, Strings> = {
     oldTestament: 'Ancien Testament',
     newTestament: 'Nouveau Testament',
     deuterocanonical: 'Deutérocano­niques',
+    dictLang: 'Langue du dictionnaire',
+    dictUnavailable: 'indisponible',
+    dictLoading: 'Recherche…',
+    dictNotFound: 'Aucune entrée pour ce mot',
+    dictNoData: 'Aucun dictionnaire installé pour cette paire de langues',
+    dictNoBundle: 'Aucun glossaire hors ligne pour cette paire de langues',
+    dictOnlineHit: 'du dictionnaire en ligne',
+    dictOfflineHit: 'du glossaire hors ligne',
+    dictError: 'Échec de la recherche',
+    dictPrivacy: 'La recherche envoie le mot pointé au dictionnaire en ligne.',
+    dictSource: 'Source',
+    dictPair: 'Paire',
   },
 };
 
