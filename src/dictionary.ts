@@ -225,21 +225,56 @@ function fromIpc(res: DictIpcResult): DictLookup {
  * The provider the app uses: it asks the Electron main process, which runs
  * the online lookup and falls back to the bundled offline glossaries. The
  * renderer never fetches anything itself.
+ *
+ * When the signal aborts (the word changed), the request is cancelled in the
+ * main process too - a superseded word does not keep a request alive until the
+ * timeout. The renderer does not wait for the main process to acknowledge the
+ * cancellation: the abort settles the lookup at once, whether or not the IPC
+ * call ever answers.
  */
 export function createAppProvider(config: DictIpcConfig): DictionaryProvider {
+  let counter = 0;
   return {
     id: 'app',
     label: config.online ? config.onlineLabel : 'Offline glossary',
     pairs: config.pairs,
     async lookup(word, pair, signal): Promise<DictLookup> {
-      const pending = window.api.dictLookup({ word, from: pair.from, to: pair.to });
-      const res = await pending;
-      if (signal?.aborted) {
+      const requestId = `d${Date.now().toString(36)}-${(counter++).toString(36)}`;
+      const abortError = () => {
         const err = new Error('aborted');
         err.name = 'AbortError';
-        throw err;
+        return err;
+      };
+      const cancel = () => {
+        void window.api.dictCancel?.({ requestId }).catch(() => {});
+      };
+      if (signal?.aborted) {
+        cancel();
+        throw abortError();
       }
-      return fromIpc(res);
+      // The abort has to settle the lookup even when the IPC promise never
+      // does: a cancelled request must not keep the renderer waiting.
+      let onAbort: (() => void) | null = null;
+      const aborted = new Promise<never>((_resolve, reject) => {
+        onAbort = () => {
+          cancel();
+          reject(abortError());
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+      try {
+        const pending = window.api.dictLookup({
+          word,
+          from: pair.from,
+          to: pair.to,
+          requestId,
+        });
+        const res = await (signal ? Promise.race([pending, aborted]) : pending);
+        if (signal?.aborted) throw abortError();
+        return fromIpc(res);
+      } finally {
+        if (onAbort) signal?.removeEventListener('abort', onAbort);
+      }
     },
   };
 }
@@ -263,7 +298,9 @@ export type DictListener = (state: DictState) => void;
  *
  * Only one lookup is in flight at a time: a new request aborts the previous
  * one, and an answer that arrives after the word changed is dropped, so a
- * stale answer is never painted.
+ * stale answer is never painted. The abort signal also reaches the provider,
+ * which cancels the request in the main process - a superseded word does not
+ * keep a request alive until the timeout.
  */
 export class DictionaryController {
   private state: DictState = { kind: 'idle' };

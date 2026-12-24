@@ -14,7 +14,7 @@
 //   BIBLEREADER_DICT_URL       URL template; {word} {from} {to} {context} are
 //                              substituted. Default: the Wiktionary query API.
 //   BIBLEREADER_DICT_KEY       optional API key; sent as the X-API-Key header
-//                              and as a "key" query parameter.
+//                              only (never in the query string).
 //   BIBLEREADER_DICT_TIMEOUT   request timeout in ms (default 4000).
 //   BIBLEREADER_DICT_OFFLINE   "1" disables the online lookup entirely.
 //   BIBLEREADER_DICT_CONTEXT   "1" sends the verse context with the word.
@@ -283,13 +283,14 @@ function parseOnlineResponse(json, pair, word) {
   return parseGenericResponse(json);
 }
 
-async function fetchJson(url, cfg) {
+async function fetchJson(url, cfg, externalSignal) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), cfg.timeout);
   try {
-    const headers = { 'User-Agent': UA, Accept: 'application/json' };
-    if (cfg.key) headers['X-API-Key'] = cfg.key;
-    const res = await fetch(url, { headers, signal: controller.signal });
+    const res = await fetch(url, {
+      headers: requestHeaders(cfg),
+      signal: combineSignals(controller.signal, externalSignal),
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
     const text = await res.text();
     try {
@@ -298,6 +299,11 @@ async function fetchJson(url, cfg) {
       throw new Error('the endpoint did not answer with JSON');
     }
   } catch (e) {
+    if (externalSignal && externalSignal.aborted) {
+      const cancelled = new Error('the lookup was cancelled');
+      cancelled.name = 'AbortError';
+      throw cancelled;
+    }
     if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) {
       throw new Error(`the online dictionary did not answer within ${cfg.timeout} ms`);
     }
@@ -307,6 +313,29 @@ async function fetchJson(url, cfg) {
   }
 }
 
+/**
+ * The headers of the request. The API key travels in the header only: a URL
+ * is the one place the key can end up in a log the app does not control.
+ */
+function requestHeaders(cfg) {
+  const headers = { 'User-Agent': UA, Accept: 'application/json' };
+  if (cfg.key) headers['X-API-Key'] = cfg.key;
+  return headers;
+}
+
+/** Combine the timeout signal with the caller's (the renderer can cancel). */
+function combineSignals(timeoutSignal, externalSignal) {
+  if (!externalSignal) return timeoutSignal;
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([timeoutSignal, externalSignal]);
+  }
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  timeoutSignal.addEventListener('abort', abort, { once: true });
+  externalSignal.addEventListener('abort', abort, { once: true });
+  return controller.signal;
+}
+
 function buildUrl(word, pair, context, cfg) {
   let url = cfg.url
     .replace(/\{word\}/g, encodeURIComponent(word))
@@ -314,7 +343,7 @@ function buildUrl(word, pair, context, cfg) {
     .replace(/\{to\}/g, encodeURIComponent(pair.to));
   if (cfg.withContext && context) url = url.replace(/\{context\}/g, encodeURIComponent(context));
   else url = url.replace(/\{context\}/g, '');
-  if (cfg.key) url += (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(cfg.key);
+  // The key is NOT put in the query string: it travels in the X-API-Key header.
   return url;
 }
 
@@ -322,21 +351,18 @@ function buildUrl(word, pair, context, cfg) {
  * The online lookup. Returns null for a clean miss (the word is not in the
  * dictionary) and throws for a real failure (network, timeout, bad status).
  */
-async function onlineLookup(word, pair, context, cfg) {
+async function onlineLookup(word, pair, context, cfg, signal) {
   const attempts = [word];
   // Hebrew: the entry may only exist without the niqqud.
   const bare = word.replace(/\p{M}/gu, '');
   if (bare && bare !== word) attempts.push(bare);
 
-  let lastError = null;
   for (const attempt of attempts) {
     const url = buildUrl(attempt, pair, context, cfg);
-    const json = await fetchJson(url, cfg); // may throw
+    const json = await fetchJson(url, cfg, signal); // may throw
     const parsed = parseOnlineResponse(json, pair, attempt);
     if (parsed) return parsed;
-    lastError = null;
   }
-  void lastError;
   return null;
 }
 
@@ -384,7 +410,8 @@ async function lookup({ word, from, to, context } = {}, opts = {}) {
   const pair = { from: String(from || ''), to: String(to || '') };
   const trimmed = String(word || '').trim();
   const cfg = envConfig();
-  const online = opts.online || ((w, p, c, k) => onlineLookup(w, p, c, k));
+  const signal = opts.signal;
+  const online = opts.online || ((w, p, c, k, s) => onlineLookup(w, p, c, k, s));
 
   if (!trimmed) {
     return { status: 'notfound', origin: 'offline', word: trimmed, pair, reason: 'no-entry' };
@@ -394,7 +421,7 @@ async function lookup({ word, from, to, context } = {}, opts = {}) {
 
   if (!cfg.offline) {
     try {
-      const onlineResult = await online(trimmed, pair, context, cfg);
+      const onlineResult = await online(trimmed, pair, context, cfg, signal);
       if (onlineResult) {
         return {
           status: 'entry',
@@ -410,6 +437,11 @@ async function lookup({ word, from, to, context } = {}, opts = {}) {
       return { status: 'notfound', origin: 'online', word: trimmed, pair, reason: 'no-entry' };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
+      // The renderer cancelled this lookup: the word changed. Do not answer
+      // with the offline glossary either - the answer would be stale.
+      if (e && e.name === 'AbortError') {
+        return { status: 'error', word: trimmed, pair, message };
+      }
       if (offline.entry) return offlineEntry(offline.entry, offline.bundle, pair);
       if (!offline.bundle) {
         return { status: 'unavailable', reason: 'offline-no-bundle', word: trimmed, pair, message };
@@ -426,4 +458,14 @@ async function lookup({ word, from, to, context } = {}, opts = {}) {
   return { status: 'notfound', origin: 'offline', word: trimmed, pair, reason: 'no-entry' };
 }
 
-module.exports = { lookup, config, envConfig, loadBundles, offlineLookup, parseWiktionaryExtract, parseGenericResponse };
+module.exports = {
+  lookup,
+  config,
+  envConfig,
+  loadBundles,
+  offlineLookup,
+  parseWiktionaryExtract,
+  parseGenericResponse,
+  buildUrl,
+  requestHeaders,
+};

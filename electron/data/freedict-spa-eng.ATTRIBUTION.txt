@@ -1,5 +1,15 @@
-FreeDict spa-eng 0.3.1, from the FreeDict project. Copyright (C) the FreeDict authors and the original dictionary authors; see the AUTHORS file of the dictionary. The bundled subset is derived from spa-eng and keeps the dictionary licence (GPL-2.0), which is reproduced verbatim next to the data file.
+FreeDict spa-eng 0.3.1, from the FreeDict project. Copyright (C) the FreeDict authors and the original dictionary authors; see the AUTHORS file of the dictionary (reproduced in freedict-spa-eng.LICENSE.txt). The bundled subset is derived from spa-eng and keeps the dictionary licence (GPL-2.0-or-later), which is reproduced verbatim in freedict-spa-eng.LICENSE.txt.
 
 Source: FreeDict spa-eng 0.3.1
 Upstream: https://download.freedict.org/dictionaries/spa-eng/0.3.1/
+Downloaded from: https://raw.githubusercontent.com/freedict/fd-dictionaries/f1df87f65074c8014814b2aa99530a1d643d1179/spa-eng/spa-eng.tei
+Upstream commit: fd-dictionaries@f1df87f65074c8014814b2aa99530a1d643d1179
+Licence notice fetched from: https://raw.githubusercontent.com/freedict/fd-dictionaries/f1df87f65074c8014814b2aa99530a1d643d1179/spa-eng/COPYING
+Authors fetched from: https://raw.githubusercontent.com/freedict/fd-dictionaries/f1df87f65074c8014814b2aa99530a1d643d1179/spa-eng/AUTHORS
+
+Source file checksums (sha256):
+  d1a48cd5b1fb5111d36243a9ee4a226d2e29b70f0f8a8262b9f334b2b8f6c47c  spa-eng.tei
+  91df39d1816bfb17a4dda2d3d2c83b1f6f2d38d53e53e41e8f97ad5ac46a0cad  COPYING
+  e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  AUTHORS
 Licence: GPL-2.0-or-later (per-dictionary COPYING file)
+Licence file: freedict-spa-eng.LICENSE.txt

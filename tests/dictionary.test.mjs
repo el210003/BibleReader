@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  createAppProvider,
   createStubProvider,
   dictTargets,
   listProviders,
@@ -226,4 +227,60 @@ test('cancelling goes back to idle', async () => {
     await p;
     assert.equal(seen[seen.length - 1].kind, 'idle');
   });
+});
+
+test('the app provider cancels the request in the main process when the word changes', async () => {
+  const cancelled = [];
+  const looked = [];
+  // The fake main process answers only when it is asked to cancel: a lookup
+  // that is still running when the word changes is settled by the cancel.
+  // (A promise that never settles at all would hang the test file.)
+  const running = new Map();
+  globalThis.window = {
+    api: {
+      dictLookup: (args) => {
+        looked.push(args);
+        return new Promise((_resolve, reject) => {
+          running.set(args.requestId, () => {
+            const err = new Error('the lookup was cancelled');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      },
+      dictCancel: async (args) => {
+        cancelled.push(args.requestId);
+        const settle = running.get(args.requestId);
+        if (settle) {
+          running.delete(args.requestId);
+          settle();
+        }
+        return true;
+      },
+    },
+  };
+  try {
+    const provider = createAppProvider({
+      online: true,
+      onlineLabel: 'fake',
+      endpoint: 'https://example.test/',
+      pairs: [PAIR_EN],
+      bundled: [],
+      timeoutMs: 1000,
+    });
+    const abort = new AbortController();
+    const pending = provider.lookup('love', PAIR_EN, abort.signal);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(looked.length, 1);
+    assert.ok(looked[0].requestId, 'the lookup carries no request id');
+    abort.abort();
+    await pending.then(
+      () => assert.fail('the aborted lookup must not resolve'),
+      (e) => assert.equal(e.name, 'AbortError')
+    );
+    assert.deepEqual(cancelled, [looked[0].requestId], 'the main process was not asked to cancel');
+    assert.equal(running.size, 0, 'the cancelled lookup is still running');
+  } finally {
+    delete globalThis.window;
+  }
 });

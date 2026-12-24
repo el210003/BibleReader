@@ -193,3 +193,43 @@ test('the config reports the endpoint, the timeout and the pairs', () => {
   assert.ok(cfg.pairs.some((p) => p.from === 'he' && p.to === 'en'));
   assert.ok(cfg.pairs.some((p) => p.from === 'zh-Hant' && p.to === 'en'));
 });
+
+test('the API key travels in the header, never in the query string', () => {
+  const cfg = {
+    url: 'https://example.test/dict?w={word}&lang={from}',
+    key: 'super-secret-key',
+    withContext: false,
+    timeout: 1000,
+  };
+  const url = dictionary.buildUrl('love', { from: 'en', to: 'en' }, '', cfg);
+  assert.equal(url.includes('super-secret-key'), false, 'the key leaked into the URL');
+  assert.equal(/[?&]key=/.test(url), false, 'the key leaked into the query string');
+  assert.equal(url.includes('love'), true);
+  assert.equal(dictionary.requestHeaders(cfg)['X-API-Key'], 'super-secret-key');
+});
+
+test('a cancelled lookup aborts the upstream request', async () => {
+  const controller = new AbortController();
+  let aborted = false;
+  const pending = dictionary.lookup(
+    { word: 'love', from: 'en', to: 'en' },
+    {
+      online: (word, pair, ctx, cfg, signal) =>
+        new Promise((resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            aborted = true;
+            const err = new Error('the lookup was cancelled');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        }),
+      signal: controller.signal,
+    }
+  );
+  await new Promise((r) => setTimeout(r, 10));
+  controller.abort();
+  const res = await pending;
+  assert.equal(aborted, true, 'the upstream request was not aborted');
+  assert.equal(res.status, 'error');
+  assert.match(res.message, /cancelled/);
+});

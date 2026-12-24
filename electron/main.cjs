@@ -570,9 +570,18 @@ ipcMain.handle('tts:speak', async (_e, { text, voice, locale, rate }) => {
 // The dictionary lookup runs here, not in the renderer: the renderer must not
 // fetch cross-origin itself. The main process owns the online endpoint, the
 // timeout and the bundled offline fallback.
+//
+// A lookup can be cancelled: when the renderer moves on to another word it
+// asks for the request to be aborted, so a superseded word does not keep a
+// request (and a timeout) alive.
+const inflightLookups = new Map();
+
 ipcMain.handle('dict:lookup', async (_e, args) => {
+  const requestId = args?.requestId ? String(args.requestId) : null;
+  const controller = new AbortController();
+  if (requestId) inflightLookups.set(requestId, controller);
   try {
-    return await dictionary.lookup(args || {});
+    return await dictionary.lookup(args || {}, { signal: controller.signal });
   } catch (e) {
     const pair = { from: String(args?.from || ''), to: String(args?.to || '') };
     return {
@@ -581,7 +590,18 @@ ipcMain.handle('dict:lookup', async (_e, args) => {
       pair,
       message: e instanceof Error ? e.message : String(e),
     };
+  } finally {
+    if (requestId) inflightLookups.delete(requestId);
   }
+});
+
+ipcMain.handle('dict:cancel', (_e, args) => {
+  const requestId = String(args?.requestId || '');
+  const controller = inflightLookups.get(requestId);
+  if (!controller) return false;
+  controller.abort();
+  inflightLookups.delete(requestId);
+  return true;
 });
 
 ipcMain.handle('dict:config', async () => dictionary.config());

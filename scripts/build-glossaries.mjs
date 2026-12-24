@@ -9,9 +9,15 @@
 //   zh-Hant -> en : CC-CEDICT 1.0            CC BY-SA 4.0
 //               https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz
 //   fr      -> en : FreeDict fra-eng 0.4.1   per-dictionary licence (GPL-2.0), see the
-//               https://download.freedict.org/dictionaries/fra-eng/0.4.1/   COPYING file
+//               COPYING file of the dictionary, fetched from
+//               https://raw.githubusercontent.com/freedict/fd-dictionaries/d19813107a6d3016256376f01fa8e5f1f9f92cb2/fra-eng/
+//               (the commit that published 0.4.1; the release page is
+//               https://download.freedict.org/dictionaries/fra-eng/0.4.1/)
 //   es      -> en : FreeDict spa-eng 0.3.1   per-dictionary licence (GPL-2.0), see the
-//               https://download.freedict.org/dictionaries/spa-eng/0.3.1/   COPYING file
+//               COPYING file of the dictionary, fetched from
+//               https://raw.githubusercontent.com/freedict/fd-dictionaries/f1df87f65074c8014814b2aa99530a1d643d1179/spa-eng/
+//               (the last change to spa-eng; the release page is
+//               https://download.freedict.org/dictionaries/spa-eng/0.3.1/)
 //   en      -> en : WordNet 3.0 (definitions) Princeton University licence
 //               https://wordnetcode.princeton.edu/3.0/
 //
@@ -36,6 +42,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -70,6 +77,19 @@ const LANGS = arg('langs', 'zh-Hant,fr,es,en')
 // Source definitions
 // ---------------------------------------------------------------------------
 
+// The FreeDict sources are pinned to a commit of fd-dictionaries, so a rebuild
+// takes the same bytes every time and the attribution can name the exact
+// upstream state the subset was cut from. Both pinned commits carry the same
+// file content as the official release archives (fra-eng 0.4.1, spa-eng 0.3.1).
+const FREEDICT_COMMIT = {
+  fr: 'd19813107a6d3016256376f01fa8e5f1f9f92cb2',
+  es: 'f1df87f65074c8014814b2aa99530a1d643d1179',
+};
+/** The dictionary directory in fd-dictionaries (fra-eng, not fr). */
+const FREEDICT_DIR = { fr: 'fra-eng', es: 'spa-eng' };
+const FREEDICT_RAW = (lang, file) =>
+  `https://raw.githubusercontent.com/freedict/fd-dictionaries/${FREEDICT_COMMIT[lang]}/${FREEDICT_DIR[lang]}/${file}`;
+
 const SOURCES = {
   'zh-Hant': {
     id: 'cc-cedict-zh-hant-en',
@@ -81,13 +101,17 @@ const SOURCES = {
     source: 'CC-CEDICT 1.0 (MDBG)',
     sourceUrl: 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict',
     download: 'https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz',
+    /** where the licence notice that ships with the bundle is fetched from */
+    noticeUrl: 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt',
     license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt',
     attribution:
       'CC-CEDICT (Community Chinese-English dictionary), published by MDBG. ' +
       'Copyright (C) 1997-1998 Paul Andrew Denisowski and contributors. ' +
-      'Licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0). ' +
-      'The bundled subset is derived from CC-CEDICT and is itself CC BY-SA 4.0.',
+      'Licensed under the Creative Commons Attribution-ShareAlike 4.0 International ' +
+      'License (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. ' +
+      'The bundled subset is derived from CC-CEDICT and is itself CC BY-SA 4.0; the ' +
+      'legal code (https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt) ' +
+      'travels with the data in cc-cedict-zh-hant-en.LICENSE.txt.',
   },
   fr: {
     id: 'freedict-fra-eng',
@@ -98,18 +122,16 @@ const SOURCES = {
     label: 'FreeDict fra-eng',
     source: 'FreeDict fra-eng 0.4.1',
     sourceUrl: 'https://download.freedict.org/dictionaries/fra-eng/0.4.1/',
-    download:
-      'https://raw.githubusercontent.com/freedict/fd-dictionaries/master/fra-eng/fra-eng.tei',
-    licenseFileUrl:
-      'https://raw.githubusercontent.com/freedict/fd-dictionaries/master/fra-eng/COPYING',
-    authorsUrl:
-      'https://raw.githubusercontent.com/freedict/fd-dictionaries/master/fra-eng/AUTHORS',
+    download: FREEDICT_RAW('fr', 'fra-eng.tei'),
+    noticeUrl: FREEDICT_RAW('fr', 'COPYING'),
+    authorsUrl: FREEDICT_RAW('fr', 'AUTHORS'),
     license: 'GPL-2.0-or-later (per-dictionary COPYING file)',
     attribution:
       'FreeDict fra-eng 0.4.1, from the FreeDict project. Copyright (C) the FreeDict ' +
       'authors and the original dictionary authors; see the AUTHORS file of the ' +
-      'dictionary. The bundled subset is derived from fra-eng and keeps the ' +
-      'dictionary licence (GPL-2.0), which is reproduced verbatim next to the data file.',
+      'dictionary (reproduced in freedict-fra-eng.LICENSE.txt). The bundled subset is ' +
+      'derived from fra-eng and keeps the dictionary licence (GPL-2.0-or-later), which ' +
+      'is reproduced verbatim in freedict-fra-eng.LICENSE.txt.',
   },
   es: {
     id: 'freedict-spa-eng',
@@ -120,18 +142,16 @@ const SOURCES = {
     label: 'FreeDict spa-eng',
     source: 'FreeDict spa-eng 0.3.1',
     sourceUrl: 'https://download.freedict.org/dictionaries/spa-eng/0.3.1/',
-    download:
-      'https://raw.githubusercontent.com/freedict/fd-dictionaries/master/spa-eng/spa-eng.tei',
-    licenseFileUrl:
-      'https://raw.githubusercontent.com/freedict/fd-dictionaries/master/spa-eng/COPYING',
-    authorsUrl:
-      'https://raw.githubusercontent.com/freedict/fd-dictionaries/master/spa-eng/AUTHORS',
+    download: FREEDICT_RAW('es', 'spa-eng.tei'),
+    noticeUrl: FREEDICT_RAW('es', 'COPYING'),
+    authorsUrl: FREEDICT_RAW('es', 'AUTHORS'),
     license: 'GPL-2.0-or-later (per-dictionary COPYING file)',
     attribution:
       'FreeDict spa-eng 0.3.1, from the FreeDict project. Copyright (C) the FreeDict ' +
       'authors and the original dictionary authors; see the AUTHORS file of the ' +
-      'dictionary. The bundled subset is derived from spa-eng and keeps the ' +
-      'dictionary licence (GPL-2.0), which is reproduced verbatim next to the data file.',
+      'dictionary (reproduced in freedict-spa-eng.LICENSE.txt). The bundled subset is ' +
+      'derived from spa-eng and keeps the dictionary licence (GPL-2.0-or-later), which ' +
+      'is reproduced verbatim in freedict-spa-eng.LICENSE.txt.',
   },
   en: {
     id: 'wordnet-3-0-en-en',
@@ -143,13 +163,14 @@ const SOURCES = {
     source: 'WordNet 3.0 (Princeton University)',
     sourceUrl: 'https://wordnetcode.princeton.edu/3.0/',
     download: 'https://wordnetcode.princeton.edu/3.0/WNdb-3.0.tar.gz',
+    noticeUrl: 'https://wordnetcode.princeton.edu/3.0/LICENSE',
     license: 'Princeton University WordNet licence',
-    licenseUrl: 'https://wordnetcode.princeton.edu/3.0/LICENSE',
     attribution:
       'WordNet 3.0, Copyright 2006 by Princeton University. All rights reserved. ' +
       'WordNet is being provided by Princeton University under the licence ' +
-      'reproduced verbatim in this file. The bundled subset consists of ' +
-      'definitions extracted from the WordNet 3.0 database files.',
+      'reproduced verbatim in wordnet-3-0-en-en.LICENSE.txt (next to this file). ' +
+      'The bundled subset consists of definitions extracted from the WordNet 3.0 ' +
+      'database files.',
   },
 };
 
@@ -159,6 +180,11 @@ const SOURCES = {
 
 const log = (...a) => console.log('[glossary]', ...a);
 const ensureDir = (p) => fs.mkdirSync(p, { recursive: true });
+
+/** The sha256 of a file, so the provenance of a bundle can be recorded. */
+function sha256(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
 
 function cachePath(name) {
   return path.join(CACHE_DIR, name);
@@ -440,7 +466,7 @@ function parseWordnet(dir, vocab) {
     const text = fs.readFileSync(path.join(dir, `index.${pos}`), 'utf8');
     for (const line of text.split('\n')) {
       if (!line || line.startsWith(' ')) continue; // licence header
-      const f = line.split(' ');
+      const f = line.trim().split(/\s+/);
       const lemma = f[0];
       const key = lemma.toLowerCase();
       if (!vocab.has(key)) continue;
@@ -506,6 +532,11 @@ function writeBundle(src, entries, extraMeta = {}) {
     rec.extra && rec.extra.length ? [rec.gloss, ...rec.extra] : [rec.gloss],
   ]);
 
+  // The licence notice ships next to the data under this name. It is
+  // computed, never configured: a typo here would leave the bundle without
+  // its licence.
+  const licenseFile = `${src.id}.LICENSE.txt`;
+
   const meta = {
     id: src.id,
     from: src.from,
@@ -514,7 +545,7 @@ function writeBundle(src, entries, extraMeta = {}) {
     source: src.source,
     sourceUrl: src.sourceUrl,
     license: src.license,
-    licenseFile: `${src.id}.LICENSE.txt`,
+    licenseFile,
     attribution: src.attribution,
     generatedBy: 'scripts/build-glossaries.mjs',
     words: rows.length,
@@ -529,10 +560,24 @@ function writeBundle(src, entries, extraMeta = {}) {
   // The plain JSON stays in the cache, only the .gz ships.
   fs.writeFileSync(cachePath(`${src.id}.json`), json);
 
-  fs.writeFileSync(
-    path.join(DATA_DIR, `${src.id}.ATTRIBUTION.txt`),
-    `${src.attribution}\n\nSource: ${src.source}\nUpstream: ${src.sourceUrl}\nLicence: ${src.license}\n`
-  );
+  const attr = [
+    src.attribution,
+    '',
+    `Source: ${src.source}`,
+    `Upstream: ${src.sourceUrl}`,
+    `Downloaded from: ${src.download}`,
+  ];
+  if (extraMeta.sourceCommit) attr.push(`Upstream commit: ${extraMeta.sourceCommit}`);
+  if (src.noticeUrl) attr.push(`Licence notice fetched from: ${src.noticeUrl}`);
+  if (src.authorsUrl) attr.push(`Authors fetched from: ${src.authorsUrl}`);
+  if (extraMeta.sourceSha256) {
+    attr.push('', 'Source file checksums (sha256):');
+    for (const [name, sha] of Object.entries(extraMeta.sourceSha256)) {
+      attr.push(`  ${sha}  ${name}`);
+    }
+  }
+  attr.push(`Licence: ${src.license}`, `Licence file: ${licenseFile}`);
+  fs.writeFileSync(path.join(DATA_DIR, `${src.id}.ATTRIBUTION.txt`), `${attr.join('\n')}\n`);
 
   const raw = Buffer.byteLength(json, 'utf8');
   log(
@@ -554,7 +599,25 @@ async function buildChinese(src) {
   const text = zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf8');
   const { entries, header } = parseCedict(text, chars);
 
-  // Ship the upstream header (it carries the CC BY-SA 4.0 notice) verbatim.
+  // The CC BY-SA 4.0 legal code travels with the data: the share-alike
+  // obligation is only discharged if the licence is with the work.
+  const legalCode = await downloadText(src.noticeUrl, 'cc-by-sa-4.0-legalcode.txt');
+  // A failed download must not ship as a licence file: check that this is the
+  // legal code and not an error page or a redirect.
+  for (const marker of [
+    'Attribution-ShareAlike 4.0 International',
+    'Creative Commons Corporation ("Creative Commons") is not a law firm',
+    'Section 1 -- Definitions.',
+    'Section 8 -- Interpretation.',
+  ]) {
+    if (!legalCode.includes(marker)) {
+      throw new Error(
+        `the CC BY-SA 4.0 legal code fetched from ${src.noticeUrl} is not the legal code ` +
+          `(it does not contain "${marker}")`
+      );
+    }
+  }
+
   fs.writeFileSync(
     path.join(DATA_DIR, `${src.id}.LICENSE.txt`),
     [
@@ -564,18 +627,17 @@ async function buildChinese(src) {
       '',
       ...header.map((l) => l.replace(/^#\s?/, '')),
       '',
-      'The full legal code of the Creative Commons Attribution-ShareAlike 4.0',
-      'International licence is reproduced verbatim in this file as well.',
+      '--- the Creative Commons Attribution-ShareAlike 4.0 International ----',
+      '--- legal code, reproduced verbatim ----------------------------------',
+      '--- https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt -----',
       '',
-      'Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)',
-      'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt',
+      legalCode.trim(),
       '',
-      '--- upstream CC-CEDICT header -------------------------------------------',
-      '',
-      ...header.map((l) => l.replace(/^#\s?/, '')),
     ].join('\n')
   );
-  return writeBundle(src, entries);
+  return writeBundle(src, entries, {
+    sourceSha256: { 'cedict_1_0_ts_utf-8_mdbg.txt.gz': sha256(gzPath) },
+  });
 }
 
 async function buildFreeDict(src) {
@@ -588,7 +650,7 @@ async function buildFreeDict(src) {
 
   // The per-dictionary licence that ships with the dictionary in the
   // fd-dictionaries repository, reproduced verbatim.
-  const copying = await downloadText(src.licenseFileUrl, `${src.id}-COPYING.txt`);
+  const copying = await downloadText(src.noticeUrl, `${src.id}-COPYING.txt`);
   const authors = await downloadText(src.authorsUrl, `${src.id}-AUTHORS.txt`);
   fs.writeFileSync(
     path.join(DATA_DIR, `${src.id}.LICENSE.txt`),
@@ -599,9 +661,12 @@ async function buildFreeDict(src) {
       'the FreeDict distribution (fd-dictionaries repository) and is reproduced',
       'verbatim.',
       '',
+      `Pinned to fd-dictionaries@${FREEDICT_COMMIT[src.from]}, the same content as`,
+      `the ${src.source.replace('FreeDict ', '')} release archive.`,
+      '',
       '--- AUTHORS ------------------------------------------------------------',
       '',
-      authors.trim(),
+      authors.trim() || '(the AUTHORS file of this dictionary is empty)',
       '',
       '--- COPYING (verbatim) -------------------------------------------------',
       '',
@@ -616,7 +681,15 @@ async function buildFreeDict(src) {
   for (const [flat, real] of accentIndex) {
     if (!entries.has(flat)) entries.set(flat, entries.get(real));
   }
-  return writeBundle(src, entries);
+  const code = src.id.replace('freedict-', '');
+  return writeBundle(src, entries, {
+    sourceCommit: `fd-dictionaries@${FREEDICT_COMMIT[src.from]}`,
+    sourceSha256: {
+      [`${code}.tei`]: sha256(cachePath(`${src.id}.tei`)),
+      COPYING: sha256(cachePath(`${src.id}-COPYING.txt`)),
+      AUTHORS: sha256(cachePath(`${src.id}-AUTHORS.txt`)),
+    },
+  });
 }
 
 async function buildWordnet(src) {
@@ -634,11 +707,19 @@ async function buildWordnet(src) {
   });
   const dictDir = path.join(extractDir, 'dict');
 
-  const licence = await downloadText(src.licenseUrl, 'wordnet-LICENSE.txt');
+  const licence = await downloadText(src.noticeUrl, 'wordnet-LICENSE.txt');
+  if (!licence.includes('WordNet Release 3.0')) {
+    throw new Error(`the licence fetched from ${src.noticeUrl} is not the WordNet licence`);
+  }
   fs.writeFileSync(path.join(DATA_DIR, `${src.id}.LICENSE.txt`), licence);
 
   const entries = parseWordnet(dictDir, vocabSet);
-  return writeBundle(src, entries);
+  return writeBundle(src, entries, {
+    sourceSha256: {
+      'WNdb-3.0.tar.gz': sha256(tarPath),
+      LICENSE: sha256(cachePath('wordnet-LICENSE.txt')),
+    },
+  });
 }
 
 async function main() {

@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   getChapter: (args) => ipcRenderer.invoke('scripture:chapter', args),
   speak: (args) => ipcRenderer.invoke('tts:speak', args),
   dictLookup: (args) => ipcRenderer.invoke('dict:lookup', args),
+  dictCancel: (args) => ipcRenderer.invoke('dict:cancel', args),
   dictConfig: () => ipcRenderer.invoke('dict:config'),
   cacheStats: () => ipcRenderer.invoke('cache:stats'),
   clearCache: () => ipcRenderer.invoke('cache:clear'),

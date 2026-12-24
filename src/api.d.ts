@@ -91,7 +91,15 @@ declare global {
       getBooks(args: { translation: string }): Promise<BookList>;
       getChapter(args: { translation: string; book: number; chapter: number }): Promise<ChapterResult>;
       speak(args: { text: string; voice: string; locale: string; rate?: string }): Promise<SpeakResult>;
-      dictLookup(args: { word: string; from: string; to: string; context?: string }): Promise<DictLookupResult>;
+      dictLookup(args: {
+        word: string;
+        from: string;
+        to: string;
+        context?: string;
+        /** lets the renderer cancel this request when the word changes */
+        requestId?: string;
+      }): Promise<DictLookupResult>;
+      dictCancel(args: { requestId: string }): Promise<boolean>;
       dictConfig(): Promise<DictConfig>;
       cacheStats(): Promise<CacheStats>;
       clearCache(): Promise<CacheStats>;

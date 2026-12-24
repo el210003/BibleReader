@@ -178,12 +178,15 @@ bundled glossaries and says so.
 
 ### Configuring the online source
 
-No vendor is hard-coded: the endpoint is a URL template read from the environment.
+The protocol handling and the configurable endpoint are vendor-neutral: the endpoint
+is a URL template read from the environment. What *is* Wiktionary-specific is the
+**default** endpoint and its label; the parser also recognises the common JSON shapes
+a dictionary service may answer with.
 
 | variable | default | meaning |
 |---|---|---|
 | `BIBLEREADER_DICT_URL` | the English Wiktionary query API | URL template; `{word}`, `{from}`, `{to}` and `{context}` are substituted |
-| `BIBLEREADER_DICT_KEY` | - | optional API key, sent as the `X-API-Key` header and as a `key` parameter |
+| `BIBLEREADER_DICT_KEY` | - | optional API key, sent as the `X-API-Key` header only (never in the query string) |
 | `BIBLEREADER_DICT_TIMEOUT` | `4000` | request timeout in ms |
 | `BIBLEREADER_DICT_OFFLINE` | - | `1` switches the online lookup off |
 | `BIBLEREADER_DICT_CONTEXT` | - | `1` sends the verse context with the word |
@@ -202,6 +205,10 @@ bundled in `electron/data/`. They are subsets: only the words that actually occu
 Bible. Each bundle carries its own licence and attribution file, and
 [LICENSES.md](LICENSES.md) records every source. Rebuild them with
 `node scripts/build-glossaries.mjs`.
+
+The legal notices are part of the install, not of the repository only: `LICENSE` and
+`LICENSES.md` are in the installer, and every `.json.gz` ships next to its own
+`<bundle>.LICENSE.txt` and `<bundle>.ATTRIBUTION.txt`.
 
 Hebrew has no bundled glossary - the online path is the one for Hebrew - and the app
 says so plainly when the network is not there.
