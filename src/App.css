@@ -674,6 +674,55 @@ input[type='text'] {
   color: #fff;
 }
 
+/* ---------------- dictionary tooltip ---------------- */
+.dicttip {
+  position: fixed;
+  max-width: 22rem;
+  min-width: 9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 11px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow-m);
+  pointer-events: none;
+  z-index: 29;
+}
+
+.dicttip.above {
+  transform: translateY(-100%);
+}
+
+.dicttip .w {
+  font-weight: 650;
+  font-size: 12.5px;
+}
+
+.dicttip .g {
+  font-size: 12.5px;
+}
+
+.dicttip .x {
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+.dicttip .m {
+  color: var(--ink-faint);
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+}
+
+.dicttip .m.o {
+  color: var(--accent);
+}
+
 /* ---------------- banners ---------------- */
 .error,
 .notice {

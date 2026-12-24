@@ -146,6 +146,73 @@ The fallback ladder is implemented, not aspirational:
 For QA, `BIBLEREADER_FORCE_FALLBACK=1` disables Edge synthesis so the fallback path can be
 exercised deliberately.
 
+## Dictionary lookup (hover a word)
+
+Pointing at a word in the verse shows a small tooltip with a definition, in the target
+language chosen in **Reading settings → Dictionary language** (default: English). The
+source language follows the translation you are reading, so the Chinese text is looked
+up as Chinese, the Hebrew text as Hebrew.
+
+The tooltip is never blank. It shows exactly one of these states:
+
+| state | what it says |
+|---|---|
+| loading | looking up… |
+| online hit | the definition, and that it came from the online dictionary |
+| offline hit | the definition, and that it came from the offline glossary |
+| not found | no entry for this word - in the online source *and* in the offline glossary |
+| offline, no glossary | there is no offline glossary for this language pair |
+| error | the lookup failed, with the reason |
+
+### Privacy
+
+**The word under the pointer leaves your machine when the online lookup runs.** The
+lookup happens in the Electron main process - the renderer never fetches anything
+cross-origin itself - and only the word and the language pair are sent. The verse
+context is **not** sent unless you explicitly enable it with
+`BIBLEREADER_DICT_CONTEXT=1`. Everything else (the scripture, the audio, the settings)
+stays on the machine, and the offline glossaries are read from disk.
+
+To use no network at all, set `BIBLEREADER_DICT_OFFLINE=1`: the app then uses only the
+bundled glossaries and says so.
+
+### Configuring the online source
+
+The protocol handling and the configurable endpoint are vendor-neutral: the endpoint
+is a URL template read from the environment. What *is* Wiktionary-specific is the
+**default** endpoint and its label; the parser also recognises the common JSON shapes
+a dictionary service may answer with.
+
+| variable | default | meaning |
+|---|---|---|
+| `BIBLEREADER_DICT_URL` | the English Wiktionary query API | URL template; `{word}`, `{from}`, `{to}` and `{context}` are substituted |
+| `BIBLEREADER_DICT_KEY` | - | optional API key, sent as the `X-API-Key` header only (never in the query string) |
+| `BIBLEREADER_DICT_TIMEOUT` | `4000` | request timeout in ms |
+| `BIBLEREADER_DICT_OFFLINE` | - | `1` switches the online lookup off |
+| `BIBLEREADER_DICT_CONTEXT` | - | `1` sends the verse context with the word |
+| `BIBLEREADER_DICT_LABEL` | `Wiktionary (online)` | the label shown in the tooltip |
+| `BIBLEREADER_DICT_TARGETS` | `en` | the target languages the online source can answer in |
+
+The default needs no account, no key and no configuration. A different service only has
+to answer with JSON carrying a gloss (`gloss`, `translation`, `definition`, `meaning` or
+`text`, also inside `results`, `entries` or `dictionary`); the Wiktionary shape is
+understood as well.
+
+### The bundled offline glossaries
+
+When the network is down, times out or fails, the app falls back to the glossaries
+bundled in `electron/data/`. They are subsets: only the words that actually occur in the
+Bible. Each bundle carries its own licence and attribution file, and
+[LICENSES.md](LICENSES.md) records every source. Rebuild them with
+`node scripts/build-glossaries.mjs`.
+
+The legal notices are part of the install, not of the repository only: `LICENSE` and
+`LICENSES.md` are in the installer, and every `.json.gz` ships next to its own
+`<bundle>.LICENSE.txt` and `<bundle>.ATTRIBUTION.txt`.
+
+Hebrew has no bundled glossary - the online path is the one for Hebrew - and the app
+says so plainly when the network is not there.
+
 ## First-run defaults
 
 The shipped default scripture is Chinese (和合本 `CUV`), and the voice is chosen from the
@@ -293,3 +360,9 @@ MIT — see [LICENSE](LICENSE).
   `RV2004`, `PDT`, `NTV`, `LBLA`, `NBS`, `FRPDV17`, `BDS`) remains under its publisher's
   terms — the MIT license covers this app's code, not the scripture text.
 - **Speech:** Edge Read Aloud voices are provided by Microsoft's service.
+- **Bundled dictionaries:** the offline glossaries in `electron/data/` are separate
+  third-party data files under their own licences — the Chinese bundle is CC BY-SA 4.0,
+  the French (`freedict-fra-eng`) and Spanish (`freedict-spa-eng`) bundles are
+  **GPL-2.0-or-later** data, and the English bundle is under the Princeton WordNet
+  licence. The MIT license covers this app's code, not those data files — see
+  [LICENSES.md](LICENSES.md).

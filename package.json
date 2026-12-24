@@ -58,6 +58,8 @@
       "dist/**/*",
       "electron/**/*",
       "package.json",
+      "LICENSE",
+      "LICENSES.md",
       "!electron/doctor.cjs"
     ],
     "win": {

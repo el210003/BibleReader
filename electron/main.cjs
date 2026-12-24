@@ -10,6 +10,7 @@ const path = require('node:path');
 const scripture = require('./scripture.cjs');
 const tts = require('./tts.cjs');
 const cache = require('./cache.cjs');
+const dictionary = require('./dictionary.cjs');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -157,17 +158,18 @@ function createWindow() {
 
   // Smoke mode: load, report, quit. Used by CI / `npm run smoke`.
   if (process.env.SMOKE) {
-    let firstLoad = true;
+    let loads = 0;
     win.webContents.on('did-finish-load', () => {
-      if (firstLoad) {
+      loads++;
+      if (loads === 1) {
         // clear persisted prefs and reload so this measures FIRST-RUN behaviour
-        firstLoad = false;
         console.log('[smoke] renderer loaded; clearing prefs for first-run measurement');
         win.webContents
           .executeJavaScript("localStorage.clear(); location.reload();")
           .catch(() => {});
         return;
       }
+      if (loads > 2) return; // the third load is the reload check below
       setTimeout(() => {
         win.webContents
           .executeJavaScript(
@@ -389,6 +391,58 @@ function createWindow() {
                  })(),
                };
 
+               // 10) dictionary hover: the tooltip must appear and say something
+               const hoverWord = async () => {
+                 const v = document.querySelector('.verse[data-verse="1"]');
+                 const vt = v && v.querySelector('.vtext');
+                 if (!vt) return { shown: false, error: 'no verse' };
+                 const walker = document.createTreeWalker(vt, NodeFilter.SHOW_TEXT);
+                 let node = walker.nextNode();
+                 let text = '';
+                 let idx = -1;
+                 while (node && idx < 0) {
+                   text = node.textContent || '';
+                   for (let i = 0; i < text.length; i++) {
+                     if (/[\\p{L}]/u.test(text[i])) { idx = i; break; }
+                   }
+                   if (idx < 0) node = walker.nextNode();
+                 }
+                 if (!node || idx < 0) return { shown: false, error: 'no letters' };
+                 const range = document.createRange();
+                 range.setStart(node, idx);
+                 range.setEnd(node, idx + 1);
+                 const rect = range.getBoundingClientRect();
+                 v.dispatchEvent(new MouseEvent('mousemove', {
+                   bubbles: true,
+                   clientX: rect.left + rect.width / 2,
+                   clientY: rect.top + rect.height / 2,
+                 }));
+                 await wait(3000);
+                 const tip = document.querySelector('[data-testid="dicttip"]');
+                 return {
+                   shown: !!tip,
+                   tip: tip ? tip.textContent.trim() : null,
+                   near: tip ? Math.round(tip.getBoundingClientRect().left) : null,
+                 };
+               };
+               const dictSel = document.querySelector('[data-testid="dictlang"]');
+               const dictOptions = dictSel
+                 ? [...dictSel.options].map((o) => ({ value: o.value, label: o.textContent.trim() }))
+                 : [];
+               const dictHover = {};
+               for (const tr of ['CUV', 'WEB', 'RV1960', 'FRLSG', 'WLC']) {
+                 setSelect(document.querySelector('[data-testid="translation"]'), tr);
+                 await wait(2800);
+                 dictHover[tr] = await hoverWord();
+               }
+               const dictTest = {
+                 options: dictOptions,
+                 hovered: dictHover,
+                 verseAriaLabel: document.querySelector('.verse')?.getAttribute('aria-label') ?? null,
+                 verseTitle: document.querySelector('.verse')?.getAttribute('title') ?? null,
+                 prefsDictLang: JSON.parse(localStorage.getItem('biblereader.prefs.v1') || '{}').dictLang ?? null,
+               };
+
                return JSON.stringify({
                  ...base,
                  initial,
@@ -397,6 +451,7 @@ function createWindow() {
                  selTest,
                  queueTest,
                  i18nTest,
+                 dictTest,
                  keyboardTest,
                  panelTest,
                  fontSizeTest,
@@ -419,7 +474,57 @@ function createWindow() {
             }
           })
           .catch((e) => console.log('[smoke] renderer error:', String(e)))
-          .finally(() => app.quit());
+          .finally(() => {
+            // 11) the dictionary target language must survive a reload
+            win.webContents
+              .executeJavaScript(
+                `(async () => {
+                   const sel = document.querySelector('[data-testid="dictlang"]');
+                   if (!sel) return JSON.stringify({ error: 'no select' });
+                   const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+                   d.set.call(sel, 'es');
+                   sel.dispatchEvent(new Event('change', { bubbles: true }));
+                   await new Promise(r => setTimeout(r, 400));
+                   const stored = JSON.parse(localStorage.getItem('biblereader.prefs.v1') || '{}').dictLang ?? null;
+                   return JSON.stringify({ stored });
+                 })()`
+              )
+              .then((r) => {
+                console.log('[smoke] dictlang stored:', r);
+                win.webContents.reload();
+              })
+              .catch((e) => {
+                console.log('[smoke] dictlang check failed:', String(e));
+                app.quit();
+              });
+          });
+      }, 2500);
+    });
+    win.webContents.on('did-finish-load', () => {
+      // after the reload: the dictionary target language must be restored
+      if (loads < 3) return;
+      setTimeout(() => {
+        win.webContents
+          .executeJavaScript(
+            `(async () => {
+               const sel = document.querySelector('[data-testid="dictlang"]');
+               const wait = (ms) => new Promise(r => setTimeout(r, ms));
+               await wait(1200);
+               return JSON.stringify({
+                 restored: sel ? sel.value : null,
+                 options: sel ? [...sel.options].map(o => o.value + ':' + o.textContent.trim()) : [],
+                 prefs: localStorage.getItem('biblereader.prefs.v1'),
+               });
+             })()`
+          )
+          .then((r) => {
+            console.log('[smoke] after reload:', r);
+            app.quit();
+          })
+          .catch((e) => {
+            console.log('[smoke] reload check failed:', String(e));
+            app.quit();
+          });
       }, 2500);
     });
     win.webContents.on('did-fail-load', (_e, code, desc) => {
@@ -461,6 +566,45 @@ ipcMain.handle('scripture:chapter', async (_e, args) => {
 ipcMain.handle('tts:speak', async (_e, { text, voice, locale, rate }) => {
   return tts.speak({ text, voice, locale, rate });
 });
+
+// The dictionary lookup runs here, not in the renderer: the renderer must not
+// fetch cross-origin itself. The main process owns the online endpoint, the
+// timeout and the bundled offline fallback.
+//
+// A lookup can be cancelled: when the renderer moves on to another word it
+// asks for the request to be aborted, so a superseded word does not keep a
+// request (and a timeout) alive.
+const inflightLookups = new Map();
+
+ipcMain.handle('dict:lookup', async (_e, args) => {
+  const requestId = args?.requestId ? String(args.requestId) : null;
+  const controller = new AbortController();
+  if (requestId) inflightLookups.set(requestId, controller);
+  try {
+    return await dictionary.lookup(args || {}, { signal: controller.signal });
+  } catch (e) {
+    const pair = { from: String(args?.from || ''), to: String(args?.to || '') };
+    return {
+      status: 'error',
+      word: String(args?.word || ''),
+      pair,
+      message: e instanceof Error ? e.message : String(e),
+    };
+  } finally {
+    if (requestId) inflightLookups.delete(requestId);
+  }
+});
+
+ipcMain.handle('dict:cancel', (_e, args) => {
+  const requestId = String(args?.requestId || '');
+  const controller = inflightLookups.get(requestId);
+  if (!controller) return false;
+  controller.abort();
+  inflightLookups.delete(requestId);
+  return true;
+});
+
+ipcMain.handle('dict:config', async () => dictionary.config());
 
 ipcMain.handle('cache:stats', () => cache.stats());
 

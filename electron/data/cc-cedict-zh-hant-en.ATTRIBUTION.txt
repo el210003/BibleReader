@@ -1,0 +1,11 @@
+CC-CEDICT (Community Chinese-English dictionary), published by MDBG. Copyright (C) 1997-1998 Paul Andrew Denisowski and contributors. Licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. The bundled subset is derived from CC-CEDICT and is itself CC BY-SA 4.0; the legal code (https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt) travels with the data in cc-cedict-zh-hant-en.LICENSE.txt.
+
+Source: CC-CEDICT 1.0 (MDBG)
+Upstream: https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+Downloaded from: https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz
+Licence notice fetched from: https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt
+
+Source file checksums (sha256):
+  a4e43e836ea5a04da40323a47e4efa67e2f0003d3302bb11f0905b54d80869fc  cedict_1_0_ts_utf-8_mdbg.txt.gz
+Licence: CC BY-SA 4.0
+Licence file: cc-cedict-zh-hant-en.LICENSE.txt

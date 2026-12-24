@@ -1,0 +1,15 @@
+FreeDict fra-eng 0.4.1, from the FreeDict project. Copyright (C) the FreeDict authors and the original dictionary authors; see the AUTHORS file of the dictionary (reproduced in freedict-fra-eng.LICENSE.txt). The bundled subset is derived from fra-eng and keeps the dictionary licence (GPL-2.0-or-later), which is reproduced verbatim in freedict-fra-eng.LICENSE.txt.
+
+Source: FreeDict fra-eng 0.4.1
+Upstream: https://download.freedict.org/dictionaries/fra-eng/0.4.1/
+Downloaded from: https://raw.githubusercontent.com/freedict/fd-dictionaries/d19813107a6d3016256376f01fa8e5f1f9f92cb2/fra-eng/fra-eng.tei
+Upstream commit: fd-dictionaries@d19813107a6d3016256376f01fa8e5f1f9f92cb2
+Licence notice fetched from: https://raw.githubusercontent.com/freedict/fd-dictionaries/d19813107a6d3016256376f01fa8e5f1f9f92cb2/fra-eng/COPYING
+Authors fetched from: https://raw.githubusercontent.com/freedict/fd-dictionaries/d19813107a6d3016256376f01fa8e5f1f9f92cb2/fra-eng/AUTHORS
+
+Source file checksums (sha256):
+  de9eb6e5756d994bca9bdb2a91bfc2bb8d8822d3387f5a3b586acc8d42133114  fra-eng.tei
+  91df39d1816bfb17a4dda2d3d2c83b1f6f2d38d53e53e41e8f97ad5ac46a0cad  COPYING
+  ee9650f8397b65ef144eea5b9b95f7d8c1cae3548bc2449d3cdded35afb1a30f  AUTHORS
+Licence: GPL-2.0-or-later (per-dictionary COPYING file)
+Licence file: freedict-fra-eng.LICENSE.txt

@@ -52,6 +52,38 @@ export type CacheStats = {
   audio: number;
 };
 
+// ---- dictionary ----
+// The shapes below mirror electron/dictionary.cjs. The renderer never fetches
+// anything itself; it asks the main process over IPC.
+
+export type DictPair = { from: string; to: string };
+export type DictOrigin = 'online' | 'offline';
+export type DictNotFound = 'no-entry' | 'no-data';
+export type DictUnavailable = 'offline-no-bundle' | 'not-configured' | 'no-provider';
+
+export type DictLookupResult =
+  | {
+      status: 'entry';
+      origin: DictOrigin;
+      word: string;
+      gloss: string;
+      source: string;
+      extra?: string[];
+      pair: DictPair;
+    }
+  | { status: 'notfound'; origin: DictOrigin; word: string; pair: DictPair; reason?: DictNotFound }
+  | { status: 'unavailable'; reason: DictUnavailable; word: string; pair: DictPair; message?: string }
+  | { status: 'error'; word: string; pair: DictPair; message: string };
+
+export type DictConfig = {
+  online: boolean;
+  onlineLabel: string;
+  endpoint: string | null;
+  pairs: DictPair[];
+  bundled: DictPair[];
+  timeoutMs: number;
+};
+
 declare global {
   interface Window {
     api: {
@@ -59,6 +91,16 @@ declare global {
       getBooks(args: { translation: string }): Promise<BookList>;
       getChapter(args: { translation: string; book: number; chapter: number }): Promise<ChapterResult>;
       speak(args: { text: string; voice: string; locale: string; rate?: string }): Promise<SpeakResult>;
+      dictLookup(args: {
+        word: string;
+        from: string;
+        to: string;
+        context?: string;
+        /** lets the renderer cancel this request when the word changes */
+        requestId?: string;
+      }): Promise<DictLookupResult>;
+      dictCancel(args: { requestId: string }): Promise<boolean>;
+      dictConfig(): Promise<DictConfig>;
       cacheStats(): Promise<CacheStats>;
       clearCache(): Promise<CacheStats>;
     };
