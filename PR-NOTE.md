@@ -128,6 +128,22 @@ its own `*.LICENSE.txt` and `*.ATTRIBUTION.txt`.
   to the data file (it is GPL-2.0-or-later, **not** CC BY-SA).
 - The WordNet licence notice is reproduced verbatim as well.
 
+### The licence decision (the owner's call)
+
+The owner has decided: **the FreeDict `fra-eng` and `spa-eng` bundles stay as shipped,
+under GPL-2.0-or-later.** They are **not** being replaced with a permissively licensed
+source; a Wiktionary-derived bundle was considered and rejected.
+
+That is consistent with the rest of this PR:
+
+- the licences sit on the **data files** — the app's own code stays MIT;
+- the obligations are carried by `LICENSES.md` and by the per-bundle `*.LICENSE.txt` and
+  `*.ATTRIBUTION.txt` files that ship next to each `.json.gz`;
+- the decision was taken **after** the licences were fetched and verified: the `COPYING`
+  file that ships with each dictionary in the `fd-dictionaries` repository is
+  **GPL-2.0-or-later**, not the CC BY-SA 4.0 that FreeDict's project-wide note might
+  suggest. The verified text is reproduced verbatim next to the data.
+
 **No Greek**: the catalogue has no Greek scripture, so no Greek dictionary is bundled or
 looked up.
 

@@ -353,7 +353,9 @@ MIT — see [LICENSE](LICENSE).
   `RV2004`, `PDT`, `NTV`, `LBLA`, `NBS`, `FRPDV17`, `BDS`) remains under its publisher's
   terms — the MIT license covers this app's code, not the scripture text.
 - **Speech:** Edge Read Aloud voices are provided by Microsoft's service.
-- **Bundled dictionaries:** the offline glossaries in `electron/data/` are third-party
-  data under their own licences (CC BY-SA 4.0, GPL-2.0 and the Princeton WordNet
-  licence). The MIT license covers this app's code, not those data files - see
+- **Bundled dictionaries:** the offline glossaries in `electron/data/` are separate
+  third-party data files under their own licences — the Chinese bundle is CC BY-SA 4.0,
+  the French (`freedict-fra-eng`) and Spanish (`freedict-spa-eng`) bundles are
+  **GPL-2.0-or-later** data, and the English bundle is under the Princeton WordNet
+  licence. The MIT license covers this app's code, not those data files — see
   [LICENSES.md](LICENSES.md).
